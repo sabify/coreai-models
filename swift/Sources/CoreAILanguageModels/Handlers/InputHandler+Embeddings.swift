@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Embeddings input handler for decoders that take token embeddings instead of token IDs.
 //
 // Copyright 2026 Apple Inc.
@@ -220,3 +221,4 @@ extension EmbeddingsInputHandler {
         return outputArray
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Gated-DeltaNet (hybrid linear-attention) inputs for static-shape models.
 //
 // Copyright 2026 Apple Inc.
@@ -238,3 +239,4 @@ public struct DeltaNetInputHandler: StaticInputHandler {
         }
     }
 }
+#endif

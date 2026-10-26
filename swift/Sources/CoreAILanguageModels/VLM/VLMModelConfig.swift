@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -38,3 +39,4 @@ public struct VLMModelConfig: InferenceConfiguration, Codable, Sendable {
         "Use CoreAISequentialEngine. Vision settings are in visionConfig; check acceptsMultimodalInput, not the type."
 )
 public typealias CoreAISequentialVLMEngine = CoreAISequentialEngine
+#endif

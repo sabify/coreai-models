@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -506,3 +507,4 @@ package struct SearchTool: Tool {
         return query.isEmpty ? "Empty search query." : "Search failed after 3 attempts for query: \(query)"
     }
 }
+#endif

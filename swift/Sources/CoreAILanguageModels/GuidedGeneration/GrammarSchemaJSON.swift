@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -100,3 +101,4 @@ enum GrammarSchemaJSON {
         return Array(String(Int64(value)).utf8)
     }
 }
+#endif

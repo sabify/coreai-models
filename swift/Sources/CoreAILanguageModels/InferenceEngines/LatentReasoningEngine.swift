@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -116,3 +117,4 @@ package final class LatentReasoningEngine: LatentReasoningStepper {
         return LatentReasoningLogits(buffer: logitsBuffer, offset: 0)
     }
 }
+#endif

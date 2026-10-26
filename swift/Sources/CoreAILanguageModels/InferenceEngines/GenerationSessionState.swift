@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -76,3 +77,4 @@ package final class GenerationSessionState {
     /// Bytes held by this session's reusable logits buffer; 0 until it is first allocated.
     var estimatedLogitsScratchBytes: Int { logitsScratch.map(estimatedArrayBytes) ?? 0 }
 }
+#endif

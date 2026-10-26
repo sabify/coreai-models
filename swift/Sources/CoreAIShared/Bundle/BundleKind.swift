@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -24,3 +25,4 @@ public enum BundleKind: String, Codable, Sendable, CaseIterable {
     /// Embedding models (CLIP, CLAP, EmbeddingGemma 2): one vector per input.
     case embedding
 }
+#endif

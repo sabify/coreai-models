@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -623,3 +624,4 @@ struct RowResult: Sendable {
     /// When each of `tokens` reached the caller, in order.
     var tokenTimes: [SuspendingClock.Instant] = []
 }
+#endif

@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -98,3 +99,4 @@ public struct NumPyRandomSource: RandomNumberGenerator, RandomSource, Sendable {
         return (0..<count).map { _ in Float(nextNormal(mean: mean, stdev: stdev)) }
     }
 }
+#endif

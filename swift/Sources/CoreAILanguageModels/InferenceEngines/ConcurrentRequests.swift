@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -52,3 +53,4 @@ package enum ConcurrentRequestsError: Error, Equatable {
     /// The requested count is above the maximum batch size the model was exported with.
     case exceedsMaxBatchSize(requested: Int, maxBatchSize: Int)
 }
+#endif

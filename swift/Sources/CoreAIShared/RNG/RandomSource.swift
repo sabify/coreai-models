@@ -1,3 +1,4 @@
+#if canImport(CoreAI)
 // Copyright 2026 Apple Inc.
 //
 // Use of this source code is governed by a BSD-3-clause license that can
@@ -21,3 +22,4 @@ public protocol RandomSource {
     mutating func nextNormal(mean: Double, stdev: Double) -> Double
     mutating func normalArray(_ shape: [Int], mean: Double, stdev: Double) -> [Float]
 }
+#endif
