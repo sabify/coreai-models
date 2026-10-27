@@ -608,25 +608,7 @@ public final class StaticShapeEngine: InferenceEngine, @unchecked Sendable {
         // Cancel any prior generation so its Iterator stops on next poll.
         tokenBox.cancelActive()
 
-        // Implicit prefix caching: resolve input against history.
-        if history.count > 0 {
-            let (matchedPrefix, _) = history.resolve(input: input)
-            // Every image position carries the same placeholder id, so a token-id match says
-            // nothing about image content: a pending image invalidates the cached prefix from
-            // its first position on.
-            let commonPrefix = Self.reusablePrefixLength(
-                matchedPrefix: matchedPrefix,
-                firstImagePosition: pendingImageEmbeddings == nil ? nil : imageTokenPositions.min())
-            if let position = Self.resumePosition(
-                commonPrefix: commonPrefix, inputCount: input.count, historyCount: history.count,
-                processed: processedTokenCount,
-                // The restart may run in any graph, the prefill graphs included.
-                canRewind: { canRewind(to: $0, alignment: maxQueryLength) })
-            {
-                rewind(to: position)
-            }
-            lastPrefixHitCount = commonPrefix
-        }
+        resumeFromHistory(input)
 
         let token = GenerationToken()
         tokenBox.install(token)
@@ -637,6 +619,28 @@ public final class StaticShapeEngine: InferenceEngine, @unchecked Sendable {
             inferenceOptions: inferenceOptions,
             generationToken: token
         )
+    }
+
+    /// Implicit prefix caching: resolve `input` against the history and move the
+    /// cursor to where it resumes.
+    private func resumeFromHistory(_ input: [TokenId]) {
+        guard history.count > 0 else { return }
+        let (matchedPrefix, _) = history.resolve(input: input)
+        // Every image position carries the same placeholder id, so a token-id match says
+        // nothing about image content: a pending image invalidates the cached prefix from
+        // its first position on.
+        let commonPrefix = Self.reusablePrefixLength(
+            matchedPrefix: matchedPrefix,
+            firstImagePosition: pendingImageEmbeddings == nil ? nil : imageTokenPositions.min())
+        if let position = Self.resumePosition(
+            commonPrefix: commonPrefix, inputCount: input.count, historyCount: history.count,
+            processed: processedTokenCount,
+            // The restart may run in any graph, the prefill graphs included.
+            canRewind: { canRewind(to: $0, alignment: maxQueryLength) })
+        {
+            rewind(to: position)
+        }
+        lastPrefixHitCount = commonPrefix
     }
 
     // MARK: - Inference
@@ -670,6 +674,15 @@ public final class StaticShapeEngine: InferenceEngine, @unchecked Sendable {
     /// Runs the not-yet-processed tokens of `inputTokens` through the rung graphs, advancing
     /// `processedTokenCount`, and returns the last position's raw logits (no soft cap).
     func forwardLastLogits(inputTokens: [Int32]) async throws -> [LogitsScalarType] {
+        var rows: [[LogitsScalarType]] = []
+        return try await forwardLastLogits(inputTokens: inputTokens, rowsFrom: nil, rows: &rows)
+    }
+
+    /// The one batch loop. With `rowsFrom`, decode batches also copy the raw logits
+    /// after each token from that position on into `rows`.
+    private func forwardLastLogits(
+        inputTokens: [Int32], rowsFrom: Int?, rows: inout [[LogitsScalarType]]
+    ) async throws -> [LogitsScalarType] {
         CLILogger.log("Inference: \(inputTokens.count) tokens, processed: \(processedTokenCount)")
 
         let totalTokenCount = inputTokens.count
@@ -741,6 +754,13 @@ public final class StaticShapeEngine: InferenceEngine, @unchecked Sendable {
                     precondition(source.count >= offset + vocabSize, "Logits output shorter than one vocab row")
                     logitBuffer.withUnsafeMutableBufferPointer { destination in
                         destination.baseAddress!.update(from: source.baseAddress! + offset, count: vocabSize)
+                    }
+                    if let rowsFrom, rowsFrom <= batchEndToken {
+                        for position in Swift.max(rowsFrom, batchStartToken)...batchEndToken {
+                            let start = (position - batchStartToken) * vocabSize
+                            precondition(source.count >= start + vocabSize, "Logits output shorter than its rows")
+                            rows.append(Array(source[start..<(start + vocabSize)]))
+                        }
                     }
                 }
                 copySpan.end()
@@ -1403,4 +1423,38 @@ extension StaticShapeEngine.GenerationSequence {
 // The speculative primitives above are what the decoder verifies with on this engine.
 extension StaticShapeEngine: SpeculativeEngine {}
 extension StaticShapeEngine: ConstrainedSessionCaching {}
+
+extension StaticShapeEngine: LogitRowReading {
+    package func tokensPerStep(after processed: Int) -> Int {
+        guard let narrowest = decodeRungs.map(\.queryLength).min(), narrowest > 0 else { return 1 }
+        return narrowest - processed % narrowest
+    }
+
+    package func readLogitRows(_ input: [TokenId], rowCount: Int) async throws -> [[LogitsScalarType]] {
+        precondition(rowCount > 0 && rowCount <= input.count, "rowCount \(rowCount) outside the input")
+        pendingImageEmbeddings = nil
+        imageTokenPositions = []
+        tokenBox.cancelActive()
+        resumeFromHistory(input)
+        // Every row asked for is computed: a token already read is read again.
+        let firstRow = input.count - rowCount
+        if processedTokenCount > firstRow {
+            guard canRewind(to: firstRow, alignment: maxQueryLength) else {
+                throw InferenceRuntimeError.invalidState("Can't rewind to \(firstRow) to read its logits again")
+            }
+            rewind(to: firstRow)
+        }
+        let start = processedTokenCount
+        var rows: [[LogitsScalarType]] = []
+        _ = try await forwardLastLogits(inputTokens: input, rowsFrom: firstRow, rows: &rows)
+        history.append(contentsOf: input[start..<processedTokenCount])
+        if let softcap = config.overrides?.finalLogitSoftcapping {
+            for index in rows.indices { LogitSoftcapProcessor.apply(to: &rows[index], cap: Float(softcap)) }
+        }
+        guard rows.count == rowCount else {
+            throw InferenceRuntimeError.invalidState("Read \(rows.count) logit rows of \(rowCount)")
+        }
+        return rows
+    }
+}
 #endif
