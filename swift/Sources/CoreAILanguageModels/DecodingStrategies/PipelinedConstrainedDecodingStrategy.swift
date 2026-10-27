@@ -97,7 +97,8 @@ public struct PipelinedConstrainedDecodingStrategy: DecodingStrategy {
             engine: constrainedEngine,
             samplingConfiguration: samplingConfiguration,
             stopSequences: stopSequences,
-            tokenIds: decoderOptions.recordTokenIds ? TokenIdStore() : nil
+            tokenIds: decoderOptions.recordTokenIds ? TokenIdStore() : nil,
+            stop: options.stop
         )
     }
 }
@@ -132,6 +133,7 @@ public struct PipelinedConstrainedSequence: AsyncSequence, DecodeOutcomeReportin
     let stopSequences: StopSequences
     /// The generated token IDs, when the caller asked for them.
     fileprivate let tokenIds: TokenIdStore?
+    let stop: GenerationStop.Ticket?
 
     /// Guards against multiple `makeAsyncIterator()` calls sharing the same session box.
     private let consumed = SingleUseFlag()
@@ -149,7 +151,8 @@ public struct PipelinedConstrainedSequence: AsyncSequence, DecodeOutcomeReportin
             stopSequences: stopSequences,
             outcome: outcome,
             tokenCount: tokenCount,
-            tokenIds: tokenIds
+            tokenIds: tokenIds,
+            stop: stop
         )
     }
 }
@@ -164,6 +167,7 @@ extension PipelinedConstrainedSequence {
         private let samplingConfiguration: SamplingConfiguration
         private let stopSequences: StopSequences
         private let session: ConstrainedSessionHandle
+        private let stop: GenerationStop.Ticket?
 
         private let inputTokens: [Int32]
         private let maxTokens: Int
@@ -189,12 +193,14 @@ extension PipelinedConstrainedSequence {
             stopSequences: StopSequences,
             outcome: StopReasonStore,
             tokenCount: TokenCountStore,
-            tokenIds: TokenIdStore?
+            tokenIds: TokenIdStore?,
+            stop: GenerationStop.Ticket?
         ) {
             self.outcome = outcome
             self.tokenCount = tokenCount
             self.tokenIds = tokenIds
             self.session = session
+            self.stop = stop
             self.inputTokens = inputTokens
             self.maxTokens = maxTokens
             self.tokenizer = tokenizer
@@ -222,6 +228,7 @@ extension PipelinedConstrainedSequence {
                 var consecutiveDecodeFailures = 0
                 while true {
                     try Task.checkCancellation()
+                    if stop?.isStopped == true { throw GenerationStopped() }
 
                     // Safe to copy: AsyncThrowingStream.AsyncIterator is a class-backed
                     // reference type, so the copy shares the underlying stream state.
@@ -283,7 +290,7 @@ extension PipelinedConstrainedSequence {
             } catch {
                 finished = true
                 self.innerIterator = nil
-                outcome.setIfUnset(.error)
+                outcome.setIfUnset(error is CancellationError || error is GenerationStopped ? .cancelled : .error)
                 throw error
             }
         }

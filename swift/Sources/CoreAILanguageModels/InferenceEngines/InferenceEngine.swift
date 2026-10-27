@@ -62,6 +62,8 @@ public struct InferenceOptions: Sendable {
     public var logits: LogitsRequest
     /// Force these token IDs instead of sampling (MMLU-style scoring).
     public var forcedContinuation: [Int32]?
+    /// What the generation checks before each token; nil when nothing can stop it.
+    package var stop: GenerationStop.Ticket?
 
     /// Creates options from explicit `tokens` and `logits` values. Every pair is valid; prefer the
     /// presets below.

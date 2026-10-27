@@ -107,7 +107,8 @@ public struct ConstrainedDecodingStrategy: DecodingStrategy {
                 cache: cache,
                 inputTokens: inputTokens,
                 maxTokens: maxTokens,
-                tokenIds: decoderOptions.recordTokenIds ? TokenIdStore() : nil
+                tokenIds: decoderOptions.recordTokenIds ? TokenIdStore() : nil,
+                stop: options.stop
             ),
             tokenizer: tokenizer,
             inferenceEngine: inferenceEngine,
@@ -302,15 +303,18 @@ extension ConstrainedDecodingStrategy.ConstrainedDecodedSequence {
         /// Their IDs, when the caller asked for them.
         let tokenIds: TokenIdStore?
 
+        let stop: GenerationStop.Ticket?
+
         init(
             session: ConstrainedSessionHandle, cache: ConstrainedSessionCache?, inputTokens: [Int32], maxTokens: Int,
-            tokenIds: TokenIdStore?
+            tokenIds: TokenIdStore?, stop: GenerationStop.Ticket?
         ) {
             self.session = session
             self.cache = cache
             self.inputTokens = inputTokens
             self.maxTokens = maxTokens
             self.tokenIds = tokenIds
+            self.stop = stop
         }
     }
 }
@@ -331,6 +335,7 @@ extension ConstrainedDecodingStrategy.ConstrainedDecodedSequence {
         private let session: ConstrainedSessionHandle
         private let cache: ConstrainedSessionCache?
         private let maxTokens: Int
+        private let stop: GenerationStop.Ticket?
         /// Reads a draft of forced tokens in one step; nil unless the engine can and
         /// sampling is greedy, where a drafted token is kept only if it is the pick.
         private let drafter: (any LogitRowReading)?
@@ -367,6 +372,7 @@ extension ConstrainedDecodingStrategy.ConstrainedDecodedSequence {
             self.outcome = prepared.outcome
             self.tokenCount = prepared.tokenCount
             self.tokenIds = prepared.tokenIds
+            self.stop = prepared.stop
             self.tokenizer = tokenizer
             self.inferenceEngine = inferenceEngine
             self.samplingConfiguration = samplingConfiguration
@@ -392,7 +398,7 @@ extension ConstrainedDecodingStrategy.ConstrainedDecodedSequence {
                 }
                 return result
             } catch {
-                outcome.setIfUnset(error is CancellationError ? .cancelled : .error)
+                outcome.setIfUnset(error is CancellationError || error is GenerationStopped ? .cancelled : .error)
                 finish()
                 throw error
             }
@@ -410,6 +416,7 @@ extension ConstrainedDecodingStrategy.ConstrainedDecodedSequence {
                 return nil
             }
             try Task.checkCancellation()
+            if stop?.isStopped == true { throw GenerationStopped() }
 
             if let drafter, let draft = draft(for: drafter) {
                 return try await readDraft(draft, with: drafter)
