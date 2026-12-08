@@ -58,7 +58,9 @@ struct StreamingTextDeltaTests {
             .decode(
                 from: .tokens([1]),
                 tokenizer: tokenizer,
-                inferenceEngine: MockEngine(tokens: scripted, vocabSize: 256),
+                // Logits by position, not by call: the guided loop reads no step for a token the
+                // grammar forces, such as the opening quote.
+                inferenceEngine: ScriptedLogitsEngine(script: [1] + scripted, vocabularySize: 256),
                 samplingConfiguration: .greedy,
                 options: InferenceOptions(maxTokens: scripted.count),
                 decoderOptions: DecoderOptions(stopSequences: StopSequences(for: tokenizer, additionalEosTokenIds: []))

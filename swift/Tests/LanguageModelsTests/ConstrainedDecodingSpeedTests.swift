@@ -92,7 +92,7 @@ private let prompt: [Int32] = [26, 27, 28]
 
 /// An engine whose logits after each read favour the token the script puts next,
 /// recording how many tokens each read was handed.
-private final class ScriptedLogitsEngine: InferenceEngine, ConstrainedSessionCaching, @unchecked Sendable {
+final class ScriptedLogitsEngine: InferenceEngine, ConstrainedSessionCaching, @unchecked Sendable {
     struct Config: Codable, InferenceConfiguration {
         var maxContextLength: Int
     }
