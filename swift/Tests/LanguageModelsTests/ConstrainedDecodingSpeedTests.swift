@@ -246,6 +246,32 @@ struct ConstrainedDecodingLoopTests {
         #expect(!stop.ticket().isStopped)
     }
 
+    @Test("A grammar prepared before the engine loads is handed to the engine, and the first request takes it")
+    func preparedBeforeLoadIsHandedToTheEngine() async throws {
+        let engine = ScriptedLogitsEngine(script: prompt + expectedAnswer, vocabularySize: toyVocabulary.count)
+        let resources = ModelResources(loader: { engine })
+        let prepared = ConstrainedSessionHandle(
+            session: try ConstrainedGenerationSession(jsonSchema: personSchema, vocabulary: toyVocabulary, vocabType: .raw),
+            tokenizer: tokenizer)
+        resources.storePrepared(prepared)
+        #expect(engine.constrainedSessions.take(prepared.key) == nil)
+
+        try await resources.loadResources()
+        #expect(engine.constrainedSessions.take(prepared.key) === prepared)
+    }
+
+    @Test("A grammar prepared once the engine is loaded goes straight to the engine")
+    func preparedAfterLoadGoesToTheEngine() async throws {
+        let engine = ScriptedLogitsEngine(script: prompt + expectedAnswer, vocabularySize: toyVocabulary.count)
+        let resources = ModelResources(loader: { engine })
+        try await resources.loadResources()
+        let prepared = ConstrainedSessionHandle(
+            session: try ConstrainedGenerationSession(jsonSchema: personSchema, vocabulary: toyVocabulary, vocabType: .raw),
+            tokenizer: tokenizer)
+        resources.storePrepared(prepared)
+        #expect(engine.constrainedSessions.take(prepared.key) === prepared)
+    }
+
     @Test("The session cache holds a few schemas, dropping the least recently stored")
     func cacheIsBounded() throws {
         let cache = ConstrainedSessionCache()

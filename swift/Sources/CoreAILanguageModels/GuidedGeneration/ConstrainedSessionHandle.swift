@@ -118,6 +118,15 @@ package final class ConstrainedSessionCache: Sendable {
             if entries.count > Self.capacity { entries.removeFirst(entries.count - Self.capacity) }
         }
     }
+
+    /// Moves every session `other` holds into this cache, oldest first, leaving `other` empty.
+    package func adopt(_ other: ConstrainedSessionCache) {
+        let moved = other.entries.withLock { entries in
+            defer { entries = [] }
+            return entries
+        }
+        for handle in moved { store(handle) }
+    }
 }
 
 /// An engine that keeps grammar sessions between requests.

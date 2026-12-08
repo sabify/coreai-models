@@ -27,6 +27,11 @@ final class ModelResources: ResourceManaging {
     /// Ends the generations running on the engine (``CoreAILanguageModel/stopRunningGenerations()``).
     let generationStop = GenerationStop()
 
+    /// Grammar sessions prepared while no engine was loaded
+    /// (``CoreAILanguageModel/prepareGuidedGeneration(for:)``), handed to the
+    /// next engine that loads.
+    private let preparedSessions = ConstrainedSessionCache()
+
     /// Production initializer: loads via `CoreAIRunner` from the configuration.
     init(configuration: CoreAILanguageModel.CoreAIExecutor.Configuration) {
         self.loader = { try await ModelResources.loadEngine(configuration) }
@@ -65,6 +70,8 @@ final class ModelResources: ResourceManaging {
                 guard current.generation == generation else { return }
                 current.loaded = engine
                 current.inFlight = nil
+                // Under the same lock as `storePrepared`, so no prepared session is left behind.
+                (engine as? any ConstrainedSessionCaching)?.constrainedSessions.adopt(preparedSessions)
             }
             return engine
         } catch {
@@ -95,6 +102,18 @@ final class ModelResources: ResourceManaging {
             if shouldTeardown { teardown() }
         }
         return try await body(engine)
+    }
+
+    /// Keeps a grammar session for the first guided request on its schema: on
+    /// the loaded engine, or until one loads.
+    func storePrepared(_ handle: ConstrainedSessionHandle) {
+        state.withLock { current in
+            if let caching = current.loaded as? any ConstrainedSessionCaching {
+                caching.constrainedSessions.store(handle)
+            } else {
+                preparedSessions.store(handle)
+            }
+        }
     }
 
     // MARK: - ResourceManaging
