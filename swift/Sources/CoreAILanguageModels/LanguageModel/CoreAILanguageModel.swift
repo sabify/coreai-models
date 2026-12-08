@@ -34,6 +34,11 @@ public struct CoreAILanguageModel: LanguageModel {
     public enum LoadMode: Sendable {
         case lazy
         case eager
+        /// The engine starts loading beside the tokenizer, and the initializer
+        /// returns once the tokenizer is ready; ``load()`` joins that load. Work
+        /// that needs only the tokenizer, such as
+        /// ``prepareGuidedGeneration(for:)``, runs while the engine loads.
+        case background
     }
 
     // MARK: - Properties
@@ -138,6 +143,11 @@ public struct CoreAILanguageModel: LanguageModel {
         async let engineLoad: Void = {
             if mode == .eager { try await resources.loadResources() }
         }()
+        if mode == .background {
+            // Unawaited, as `prewarm` starts one: `load()` joins it, and a load
+            // that fails here is met again by the `load()` that retries it.
+            Task { try? await resources.loadResources() }
+        }
 
         let tokenizerLoadSpan = InstrumentsProfiler.beginTokenizerLoad(id: bundle.tokenizer)
         let tokenizer = try await bundle.loadTokenizer()
