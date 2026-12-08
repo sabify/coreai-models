@@ -205,6 +205,27 @@ public struct CoreAILanguageModel: LanguageModel {
         try await resources.loadResources()
     }
 
+    /// Builds the grammar that guided generation on `schema` needs and keeps it
+    /// for the first request on that schema. Building it reads the whole
+    /// vocabulary and takes about as long as a prompt, and it needs only the
+    /// tokenizer, so a caller that knows its schema can run this beside
+    /// ``load()`` and spare its first request the wait. A request on another
+    /// schema builds its own, as before.
+    public func prepareGuidedGeneration(for schema: GenerationSchema) throws {
+        let schemaData = try JSONEncoder().encode(schema)
+        // The same text a request derives, so the request finds this session.
+        guard let jsonSchema = DeclaredPropertyOrder.json(schemaData) else {
+            throw InferenceRuntimeError.invalidArgument("GenerationSchema JSON encoding produced invalid JSON")
+        }
+        let session = try ConstrainedDecodingStrategy.createSession(
+            jsonSchema: jsonSchema,
+            vocabSizeOverride: bundle.vocabSize,
+            tokenizer: tokenizer,
+            stopSequences: StopSequences(for: tokenizer, additionalEosTokenIds: additionalEosTokenIds),
+            maxWhitespaceCount: maxWhitespaceCount)
+        resources.storePrepared(ConstrainedSessionHandle(session: session, tokenizer: tokenizer))
+    }
+
     public func unload() {
         resources.unloadResources()
     }

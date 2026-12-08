@@ -113,7 +113,7 @@ public struct ConstrainedDecodingStrategy: DecodingStrategy {
     // MARK: - Private helpers
 
     /// Create a constrained generation session with stop token extraction.
-    fileprivate static func createSession(
+    static func createSession(
         jsonSchema: String,
         vocabSizeOverride: Int?,
         tokenizer: any Tokenizer,
